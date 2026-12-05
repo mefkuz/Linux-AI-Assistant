@@ -42,8 +42,8 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QAbstractItemView, QStackedWidget,
     QFileDialog, QTextEdit, QDialog, QDialogButtonBox, QFrame, QButtonGroup, QScrollArea
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QObject, QTimer, QEvent
-from PyQt6.QtGui import QIcon, QAction, QFont, QPainter, QColor, QPixmap, QPen, QKeyEvent, QKeySequence
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QTimer, QEvent, QSize
+from PyQt6.QtGui import QIcon, QAction, QFont, QPainter, QColor, QPixmap, QPen, QKeyEvent, QKeySequence, QPainterPath
 
 from src.core.settings import SettingsManager
 from src.audio.hotkeys import HotkeyManager, validate_hotkeys
@@ -481,6 +481,40 @@ class WaveformWidget(QWidget):
 # ──────────────────────────────────────────────────────────
 #  Overlay penceresi
 # ──────────────────────────────────────────────────────────
+def _draft_action_icon():
+    """Swap the sparkle and checkmark without moving the label."""
+    icon = QIcon()
+    for checked in (False, True):
+        pixmap = QPixmap(32, 32)
+        pixmap.setDevicePixelRatio(2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        mark = QPainterPath()
+        if checked:
+            pen = QPen(QColor("white"), 1.7)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            mark.moveTo(3.3, 8.2)
+            mark.lineTo(6.5, 11.3)
+            mark.lineTo(12.7, 4.7)
+            painter.drawPath(mark)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("white"))
+            mark.moveTo(8, 1.5)
+            mark.quadTo(8.9, 6.9, 14.5, 8)
+            mark.quadTo(8.9, 9.1, 8, 14.5)
+            mark.quadTo(7.1, 9.1, 1.5, 8)
+            mark.quadTo(7.1, 6.9, 8, 1.5)
+            mark.closeSubpath()
+            painter.drawPath(mark)
+        painter.end()
+        icon.addPixmap(pixmap, QIcon.Mode.Normal, QIcon.State.On if checked else QIcon.State.Off)
+    return icon
+
+
 class OverlayWindow(QWidget):
     stop_clicked = pyqtSignal()
     context_added = pyqtSignal(str, str) # title, url
@@ -526,12 +560,14 @@ class OverlayWindow(QWidget):
         self.draft_pill = QPushButton(tr("Yapay zekâya gönder"), self)
         self.draft_pill.setCheckable(True)
         self.draft_pill.setToolTip(tr("Konuşmanı ve kısayola bastığında seçili olan metni yapay zekâya gönderir."))
+        self.draft_pill.setIcon(_draft_action_icon())
+        self.draft_pill.setIconSize(QSize(16, 16))
+        self.draft_pill.setCursor(Qt.CursorShape.PointingHandCursor)
         self.draft_pill.setStyleSheet("""
             QPushButton { background: rgba(20,20,25,180); color: white; border-radius: 12px;
                 padding: 8px 14px; font-size: 12px; font-weight: 600; text-align: left;
                 border: 1px solid rgba(255,255,255,60); }
             QPushButton:hover { background: rgba(50,50,60,220); }
-            QPushButton:checked { background: #234970; border-color: #a8d2ff; }
         """)
         self.draft_pill.toggled.connect(self.draft_toggled.emit)
         outer.addWidget(self.draft_pill)

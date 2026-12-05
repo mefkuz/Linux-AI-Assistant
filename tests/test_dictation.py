@@ -3,11 +3,12 @@ import signal
 import unittest
 from unittest.mock import Mock, patch
 
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication, QDialog, QWidget
 
 from src.audio.hotkeys import HotkeyManager, ShortcutChord, validate_hotkeys
 from pynput.keyboard import Key, KeyCode
-from src.gui.app import AppManager, SettingsWindow
+from src.gui.app import AppManager, OverlayWindow, SettingsWindow
 from src.gui.dictation_dialog import DictationDialog, active_target
 from src.core.settings import DEFAULT_SETTINGS
 
@@ -16,6 +17,37 @@ class DictationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_draft_pill_swaps_sparkle_and_checkmark_without_resizing(self):
+        overlay = OverlayWindow({}, QWidget())
+        pill = overlay.draft_pill
+        pill.show()
+        pill.resize(pill.sizeHint())
+        pill.ensurePolished()
+        initial = pill.sizeHint()
+        rendered_normal = pill.grab().toImage()
+        for state in (QIcon.State.Off, QIcon.State.On):
+            icon = pill.icon().pixmap(pill.iconSize(), QIcon.Mode.Normal, state).toImage()
+            self.assertTrue(any(icon.pixelColor(x, y).alpha()
+                                for y in range(icon.height()) for x in range(icon.width())))
+        states = []
+        overlay.draft_toggled.connect(states.append)
+        pill.click()
+        self.assertTrue(pill.isChecked())
+        self.assertEqual(pill.sizeHint(), initial)
+        rendered_checked = pill.grab().toImage()
+        self.assertEqual(rendered_checked.size(), rendered_normal.size())
+        changed = [(x, y) for y in range(rendered_normal.height()) for x in range(rendered_normal.width())
+                   if rendered_normal.pixel(x, y) != rendered_checked.pixel(x, y)]
+        self.assertTrue(changed)
+        xs, ys = zip(*changed)
+        scale = pill.devicePixelRatioF()
+        self.assertLess(max(xs) - min(xs), 16 * scale)
+        self.assertLess(max(ys) - min(ys), 16 * scale)
+        pill.click()
+        self.assertEqual(states, [True, False])
+        self.assertEqual(pill.sizeHint(), initial)
+        self.assertEqual(pill.grab().toImage(), rendered_normal)
 
     def test_independent_hotkey_callbacks_and_overlap(self):
         ask, dictate = Mock(), Mock()
