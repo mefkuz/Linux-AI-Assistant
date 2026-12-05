@@ -14,6 +14,14 @@ BUILTIN_CLI_TOOLS = {
     'git', 'python', 'python3', 'pip', 'pip3',
 }
 
+CODEX_SUBCOMMANDS = {
+    'agents', 'exec', 'e', 'review', 'login', 'logout', 'mcp', 'plugin',
+    'app-server', 'remote-control', 'completion', 'update', 'doctor', 'sandbox',
+    'debug', 'apply', 'a', 'resume', 'queue', 'archive', 'delete',
+    'migrate-rollouts', 'unarchive', 'fork', 'cloud', 'exec-server',
+    'features', 'help',
+}
+
 class Router:
     DEFAULT_SYSTEM_PROMPT = (
         "Sen yetenekli, zeki ve profesyonel bir sistem köprüsü yapay zekasısın. Kullanıcının sorularını ve komut çıktılarını kullanıcının sana konuştuğu dilde yanıtla ve net cevaplar ver. "
@@ -43,6 +51,23 @@ class Router:
         if self.settings:
             user_tools = set(self.settings.get("custom_cli_tools", []))
         return BUILTIN_CLI_TOOLS | user_tools
+
+    def _is_cli_input(self, user_input):
+        parts = user_input.split(maxsplit=1)
+        base_cmd = parts[0]
+        if base_cmd.startswith('./'):
+            return True
+        if base_cmd not in self._cli_keywords():
+            return False
+        if base_cmd != 'codex' or len(parts) == 1:
+            return True
+
+        # Voice dictation can start a question with the executable name.
+        arguments = parts[1]
+        return (
+            arguments.startswith(('-', '"', "'"))
+            or arguments.split(maxsplit=1)[0] in CODEX_SUBCOMMANDS
+        )
 
     def _analyze_with_llm(self, command, cli_result):
         """
@@ -97,11 +122,7 @@ class Router:
         if not user_input:
             return tr("Boş girdi alındı.")
 
-        tokens   = user_input.split()
-        base_cmd = tokens[0]
-
-        # CLI araç mı?
-        if base_cmd in self._cli_keywords() or base_cmd.startswith('./'):
+        if self._is_cli_input(user_input):
             logger.info(f"CLI yönlendirmesi: {user_input}")
             cli_result = self.cli.execute(user_input)
 

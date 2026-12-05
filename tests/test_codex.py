@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.llm.client import LLMClient
 from src.llm.codex import CodexSession
 from src.llm.cli_registry import KNOWN_CLI_TOOLS
+from src.llm.router import Router
 from src.tools.executor import ToolExecutor, get_openai_tools
 
 
@@ -25,6 +26,29 @@ class CodexTests(unittest.TestCase):
                          "workspace_dir": self.tmp.name, "enable_tool_calling": True,
                          "history_max_turns": 2, "tool_max_iterations": 8,
                          "require_confirm_on_tool": False, "require_confirm_on_write": True}
+
+    def test_codex_voice_question_reaches_llm_with_context(self):
+        router = Router({**self.settings, "custom_cli_tools": ["codex"],
+                         "auto_request_log": False})
+        question = "codex Guy nasıl indirebilirim kendi aç cihazımda"
+        with patch.object(router.llm, "generate_response", return_value="Yanıt") as generate, \
+                patch.object(router.cli, "execute") as execute:
+            self.assertEqual(router.parse_and_route(question, context="Ekran"), "Yanıt")
+        execute.assert_not_called()
+        self.assertEqual(generate.call_args.kwargs["user_prompt"], question)
+        self.assertEqual(generate.call_args.kwargs["context"], "Ekran")
+
+    def test_explicit_codex_commands_still_reach_cli(self):
+        router = Router({**self.settings, "custom_cli_tools": ["codex", "agy"]})
+        for command in ("codex", "codex --help", "codex login status",
+                        'codex "Codex GUI’yi cihazıma nasıl kurabilirim?"',
+                        "agy --help", "git status"):
+            with self.subTest(command=command), \
+                    patch.object(router.cli, "execute", return_value={
+                        "status": "cancelled", "stderr": "cancelled",
+                    }) as execute:
+                router.parse_and_route(command)
+                execute.assert_called_once_with(command)
 
     def session(self, calls=()):
         s = CodexSession(self.tmp.name)
