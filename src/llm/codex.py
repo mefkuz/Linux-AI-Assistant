@@ -178,16 +178,26 @@ class CodexSession:
             f"You may make at most {max_iterations} application tool calls; then answer "
             "using their results. Do not claim an operation succeeded if a tool denied it."
         )
-        config = {
-            "features.shell_tool": False, "features.view_image": False,
-            "features.code_mode": False, "features.multi_agent": False,
-            "features.apps": False, "features.plugins": False,
-            "web_search": "disabled",
-        }
-        # Do not expose tools from the user's unrelated MCP installations.
+        # thread/start accepts nested configuration values. Feeding quoted CLI
+        # override paths here can create a second MCP entry with no transport.
+        # Keep the user's transport settings and disable each external server
+        # only for this temporary thread.
         effective_config = self.request("config/read", {"cwd": self.workspace})["config"]
-        for name in effective_config.get("mcp_servers", {}):
-            config[f'mcp_servers.{json.dumps(name)}.enabled'] = False
+        config = {
+            "features": {
+                "shell_tool": False,
+                "view_image": False,
+                "code_mode": False,
+                "multi_agent": False,
+                "apps": False,
+                "plugins": False,
+            },
+            "web_search": "disabled",
+            "mcp_servers": {
+                name: {"enabled": False}
+                for name in effective_config.get("mcp_servers", {})
+            },
+        }
         thread = self.request("thread/start", {
             "cwd": self.workspace, "model": model, "ephemeral": True,
             "approvalPolicy": "on-request", "sandbox": "read-only",

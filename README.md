@@ -23,7 +23,7 @@ On startup the app quietly checks the [latest GitHub Release](https://github.com
 
 Notes for non-git installs (ZIP download): in-place update isn't possible — the dialog's **Open Release Page** button takes you to the manual download instead.
 
-The current release is **v1.7.0** ([release notes](docs/releases/v1.7.0.md)). On older versions, the restart prompt may fail to appear after downloading; quit from the tray and start the app again once the update finishes. Settings → Updates reports availability; the tray menu opens the release dialog.
+The current release is **v1.7.1** ([release notes](docs/releases/v1.7.1.md)). On older versions, the restart prompt may fail to appear after downloading; quit from the tray and start the app again once the update finishes. Settings → Updates reports availability; the tray menu opens the release dialog.
 
 To simulate the update flow without changing your installation or contacting a provider:
 

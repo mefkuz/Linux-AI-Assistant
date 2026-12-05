@@ -54,7 +54,7 @@ class CodexTests(unittest.TestCase):
         s = CodexSession(self.tmp.name)
         s.send = Mock()
         s.deadline = float("inf")
-        s.events.put({"id": 1, "result": {"config": {"mcp_servers": {"external": {}}}}})
+        s.events.put({"id": 1, "result": {"config": {"mcp_servers": {"node_repl": {}, "external.with.dot": {}}}}})
         s.events.put({"id": 2, "result": {"thread": {"id": "thread"}}})
         # Exercise server requests arriving BEFORE turn/start's response.
         for index, (name, arguments) in enumerate(calls):
@@ -93,8 +93,15 @@ class CodexTests(unittest.TestCase):
             self.assertEqual(source["function"]["description"], target["description"])
         self.assertTrue(start["ephemeral"])
         self.assertEqual(start["model"], "test-model")
-        self.assertFalse(start["config"]['mcp_servers."external".enabled'])
-        self.assertFalse(start["config"]["features.shell_tool"])
+        self.assertEqual(start["config"]["mcp_servers"], {
+            "node_repl": {"enabled": False},
+            "external.with.dot": {"enabled": False},
+        })
+        self.assertEqual(set(start["config"]), {"mcp_servers", "features", "web_search"})
+        self.assertEqual(start["sandbox"], "read-only")
+        self.assertEqual(start["config"]["web_search"], "disabled")
+        self.assertTrue(start["config"]["features"])
+        self.assertFalse(any(start["config"]["features"].values()))
         self.assertNotIn("Thinking", output)
         self.assertEqual(used, [])
 
