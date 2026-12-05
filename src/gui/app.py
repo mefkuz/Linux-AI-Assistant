@@ -2214,7 +2214,7 @@ class AppManager:
 
     def _record_dictation(self, target, cancel, selection=""):
         try:
-            text = self.audio.listen_and_transcribe(cancel_event=cancel)
+            text = self.audio.listen_and_transcribe(cancel_event=cancel, unlimited=True)
             self.comm.stop_waveform.emit()
             if cancel.is_set() or not self._is_listening:
                 return

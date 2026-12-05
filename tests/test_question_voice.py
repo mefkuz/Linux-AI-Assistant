@@ -150,7 +150,23 @@ class CancellableAudioTests(unittest.TestCase):
             listener = AudioListener({"language": "tr-TR"})
             self.assertEqual(listener.listen_and_transcribe(cancel_event=threading.Event()), "Üçüncü video")
         self.assertEqual(recognizer.operation_timeout, 15)
+        self.assertEqual(recognizer.listen.call_args.kwargs["phrase_time_limit"], 30)
         self.assertIsNone(listener.last_error)
+
+    def test_dictation_has_no_capture_limit_and_transcribes_long_audio_in_chunks(self):
+        recognizer, stream, source, mic = self.setup_audio()
+        audio = sr.AudioData(bytes(16000 * 2 * 66), 16000, 2)
+        recognizer.listen.return_value = audio
+        recognizer.recognize_google.side_effect = ["İlk", "orta", "son"]
+        with patch("src.audio.listener.sr.Recognizer", return_value=recognizer), \
+                patch("src.audio.listener.sr.Microphone", return_value=mic):
+            listener = AudioListener({"phrase_time_limit": 10})
+            result = listener.listen_and_transcribe(unlimited=True, cancel_event=threading.Event())
+        self.assertEqual(result, "İlk orta son")
+        self.assertIsNone(recognizer.listen.call_args.kwargs["phrase_time_limit"])
+        sizes = [len(c.args[0].frame_data) for c in recognizer.recognize_google.call_args_list]
+        self.assertEqual(sum(sizes), len(audio.frame_data))
+        self.assertTrue(all(size <= 16000 * 2 * 25 for size in sizes))
 
     def test_cancel_during_recording_prevents_transcription(self):
         recognizer, stream, source, mic = self.setup_audio()
