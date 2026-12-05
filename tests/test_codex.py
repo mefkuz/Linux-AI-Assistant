@@ -258,7 +258,7 @@ assert not w.cli_model_combo.isEnabled()
 w.cli_tool_combo.setCurrentText('codex (OpenAI)')
 assert w.cli_model_combo.isEnabled()
 w.cli_model_combo.setCurrentText('test-model')
-with patch('src.gui.app.QMessageBox.information'):
+with patch('src.gui.app.QMessageBox.information'), patch('src.gui.app.validate_hotkeys'):
     w._save()
 assert s.get('llm_cli_tool_key') == 'codex (OpenAI)'
 assert s.get('llm_cli_model') == 'test-model'

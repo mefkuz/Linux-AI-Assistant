@@ -98,7 +98,7 @@ manager.router.parse_and_route.return_value = '[LLM Hatası (cli)]: login requir
 manager.router.llm.last_error = 'login required'
 with patch('src.gui.app.time.sleep'):
     manager._process('')
-manager.comm.show_response.emit.assert_called_once_with('[LLM Hatası (cli)]: login required')
+manager.comm.show_response.emit.assert_called_once_with('[LLM Hatası (cli)]: login required', ())
 assert not any('tamamlandı' in str(c) for c in manager.comm.update_text.emit.call_args_list)
 assert not manager._is_listening
 manager._is_listening = True

@@ -3,7 +3,8 @@
 
 Kullanım:
     ./venv/bin/python app.py            # normal başlatma (sistem çekmecesi)
-    ./venv/bin/python app.py --trigger  # Wayland kısayol tetikleyicisi
+    ./venv/bin/python app.py --trigger  # Wayland soru kısayolu
+    ./venv/bin/python app.py --dictate  # Wayland dikte kısayolu
 """
 import os
 import sys

@@ -20,7 +20,9 @@ def _short_err(text, limit=500):
 
 
 class LLMClient:
-    def __init__(self, settings=None, confirm_callback=None, browser_sender=None, question_callback=None):
+    def __init__(self, settings=None, confirm_callback=None, browser_sender=None, question_callback=None,
+                 *, draft_mode=False):
+        self.draft_mode = draft_mode
         self.settings = settings
         self.confirm_callback = confirm_callback
         self.browser_sender = browser_sender
@@ -64,7 +66,7 @@ class LLMClient:
                 f"Ayrıca kullanıcının cevabını ekranda görebilmesi için cevabının en sonuna MUTLAKA [EKRANDA_GOSTER] etiketini eklemeyi unutma, eğer bunu yazmazsan kullanıcı senin cevabını asla göremez"
             )
 
-        if not skip_injection:
+        if not skip_injection and not self.draft_mode:
             system_prompt += (
                 "\n\n[İSTEK SINIRI]: Yalnızca kullanıcının en son isteğini yerine getir. "
                 "Önceki konuşmalar bağlamdır; tamamlanmış işlemleri yeni bir talimat gibi "
@@ -77,7 +79,7 @@ class LLMClient:
 
         # Tool calling aktifken (remote/local): model araçları bilsin ve
         # "ekranı göremiyorum" gibi eski talimatlarla çelişmesin.
-        if self.supports_app_tools() and not skip_injection and self._tool_calling_enabled():
+        if not self.draft_mode and self.supports_app_tools() and not skip_injection and self._tool_calling_enabled():
             system_prompt += (
                 "\n\n[ARAÇLAR]: Fonksiyon araçların var. Gereken veriyi önce araçla al, "
                 "sonra cevapla — ASLA 'göremiyorum/erişemiyorum' deme, önce ilgili aracı dene: "
@@ -103,7 +105,7 @@ class LLMClient:
                 "Kullanıcının mavi işaretleri referanstır, otomatik tıklama yetkisi değildir."
             )
 
-        if mode == "cli" and not self._is_codex() and not skip_injection:
+        if not self.draft_mode and mode == "cli" and not self._is_codex() and not skip_injection:
             require_confirm = self.settings.get("require_confirm_on_write", True) if self.settings else True
             if require_confirm:
                 system_prompt += (
@@ -121,6 +123,8 @@ class LLMClient:
                 )
 
         try:
+            if self.draft_mode and not self.supports_app_tools():
+                raise ValueError(tr("Yapay zekâya yazdır için Codex veya bir API modeli seç."))
             if mode == "remote":
                 resp_text = self._call_remote(system_prompt, full_prompt,
                                               history=self._recent_history() if use_history else None,
@@ -136,7 +140,8 @@ class LLMClient:
                                              allow_tools=not skip_injection)
 
             import re
-            print(f"[DEBUG] Ham API Çıktısı: {repr(resp_text)}", flush=True)
+            if not self.draft_mode:
+                print(f"[DEBUG] Ham API Çıktısı: {repr(resp_text)}", flush=True)
             # Düşünen modellerin (reasoning) <think> bloklarını gizle (Sadece cevabın EN BAŞINDA ise)
             resp_clean = re.sub(r'^\s*<think>.*?</think>', '', resp_text, flags=re.DOTALL)
             # Eğer token sınırına takılıp </think> ile kapanmamış yarım bir blok varsa onu da sil
@@ -155,7 +160,8 @@ class LLMClient:
             return tr("Yanıt verilmedi; işlem durduruldu.") + " [EKRANDA_GOSTER]"
         except Exception as e:
             self.last_error = str(e)
-            logger.error(f"LLM hatası ({mode}): {e}")
+            if not self.draft_mode:
+                logger.error(f"LLM hatası ({mode}): {e}")
             return tr("[LLM Hatası ({mode})]: {e}").format(mode=mode, e=str(e))
 
     # -- konuşma geçmişi (hafıza) ----------------------------
@@ -276,21 +282,34 @@ class LLMClient:
                 pass
         return 5
 
+    def _tool_definitions(self):
+        from src.tools.executor import get_openai_tools
+        tools = get_openai_tools()
+        if not self.draft_mode:
+            return tools
+        tools = [tool for tool in tools if tool["function"]["name"] in {"ask_user", "web_search"}]
+        for tool in tools:
+            if tool["function"]["name"] == "ask_user":
+                del tool["function"]["parameters"]["properties"]["image_paths"]
+        return tools
+
     def _chat_with_tools(self, url, headers, model, messages, timeout=30):
         """
         OpenAI-formatında agentic döngü: model tool_calls döndürdükçe
         ToolExecutor ile çalıştırır, sonuçları role:"tool" olarak geri verir.
         """
         import requests
-        from src.tools.executor import get_openai_tools, ToolExecutor
+        from src.tools.executor import ToolExecutor
 
         executor = ToolExecutor(
             settings=self.settings,
             confirm_callback=self.confirm_callback,
             browser_sender=self.browser_sender,
             question_callback=self._ask_user,
+            draft_mode=self.draft_mode,
         )
-        tools = get_openai_tools()
+        tools = self._tool_definitions()
+        allowed_tools = {tool["function"]["name"] for tool in tools}
         max_iter = self._tool_max_iterations()
         tools_supported = True
         self.last_tools_used = []
@@ -362,7 +381,12 @@ class LLMClient:
                                          "Action deferred. Read the user's clarification answer and "
                                          "call this tool again with arguments based on that answer.")})
                     continue
-                logger.info(f"Tool çağrısı: {name} {str(arguments)[:200]}")
+                if self.draft_mode and name not in allowed_tools:
+                    messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
+                                     "name": name, "content": "Tool unavailable in draft mode."})
+                    continue
+                if not self.draft_mode:
+                    logger.info(f"Tool çağrısı: {name} {str(arguments)[:200]}")
                 print(f"[TOOL] {name} çağrılıyor...", flush=True)
                 result = executor.execute_tool(name, arguments)
                 print(f"[TOOL] {name} tamamlandı ({len(result)} karakter)", flush=True)
@@ -458,12 +482,12 @@ class LLMClient:
 
         if self._is_codex():
             from src.llm.codex import CodexSession
-            from src.tools.executor import ToolExecutor, get_openai_tools
+            from src.tools.executor import ToolExecutor
             executor = ToolExecutor(settings=self.settings,
                                     confirm_callback=self.confirm_callback,
                                     browser_sender=self.browser_sender,
-                                    question_callback=self._ask_user)
-            tools = get_openai_tools() if allow_tools and self._tool_calling_enabled() else []
+                                    question_callback=self._ask_user, draft_mode=self.draft_mode)
+            tools = self._tool_definitions() if allow_tools and self._tool_calling_enabled() else []
             workspace = self.settings.get("workspace_dir", "").strip() or os.path.expanduser("~")
             with CodexSession(workspace, extra_args=extra_args,
                               timeout=self.settings.get("codex_timeout", 180)) as session:

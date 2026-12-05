@@ -621,7 +621,9 @@ def fetch_url_as_text(url):
 # ──────────────────────────────────────────────────────────
 
 class ToolExecutor:
-    def __init__(self, settings=None, confirm_callback=None, browser_sender=None, question_callback=None):
+    def __init__(self, settings=None, confirm_callback=None, browser_sender=None, question_callback=None,
+                 *, draft_mode=False):
+        self.draft_mode = draft_mode
         """
         settings:         SettingsManager (workspace_dir, require_confirm_on_tool okunur)
         confirm_callback: (display_text, explanation) -> bool
@@ -751,6 +753,8 @@ class ToolExecutor:
             self._log_tool_call(name, arguments, "json-hatası")
             return tr("Araç argümanı JSON olarak çözümlenemedi: {e}").format(e=e)
 
+        if self.draft_mode and name not in {"ask_user", "web_search"}:
+            return "Tool unavailable in draft mode."
         handler = getattr(self, f"_tool_{name}", None)
         if handler is None:
             self._log_tool_call(name, args, "bilinmeyen-araç")
@@ -807,6 +811,8 @@ class ToolExecutor:
 
     def _log_tool_call(self, name, arguments, status):
         """Her araç çağrısını Loglar/araçlar-YYYY-MM-DD.md dosyasına tek satır yazar."""
+        if self.draft_mode:
+            return
         try:
             from src.core.settings import PROJECT_ROOT
             log_dir = os.path.join(PROJECT_ROOT, "Loglar")
@@ -826,6 +832,10 @@ class ToolExecutor:
         from src.tools.image_annotations import prepare_visual_answer
         self.pending_answer_images = []
         request = validate_question(args)
+        if self.draft_mode:
+            request.pop("image_paths", None)
+            if request.get("screenshot"):
+                request["draft_screenshot_requested"] = True
         self._prepare_question_images(request)
         callback = self.question_callback or ask_in_terminal
         try:
@@ -860,7 +870,16 @@ class ToolExecutor:
         if request.pop("screenshot", False):
             auto_allow = self.settings.get("auto_allow_clipboard", False) if self.settings else False
             title, question = SENSITIVE_READ_TOOLS["read_screen_text"]
-            allowed = self._screen_snapshot is not None or auto_allow or self.security.ask_confirmation({"title": tr(title), "question": tr(question)})
+            if self.draft_mode:
+                self._screen_snapshot = None
+                allowed = self.security.ask_confirmation({
+                    "title": tr(title),
+                    "question": tr("Bu soru için ekran görüntüsü alınsın mı?"),
+                    "detail": tr("Görsel önce önizlenir; paylaşmayı seçmeden modele gönderilmez."),
+                    "one_time": True,
+                })
+            else:
+                allowed = self._screen_snapshot is not None or auto_allow or self.security.ask_confirmation({"title": tr(title), "question": tr(question)})
             if allowed:
                 try:
                     if self._screen_snapshot is None:

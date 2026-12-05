@@ -130,9 +130,15 @@ def prepare_visual_answer(answer):
             notes.append(json.dumps({'image': index+1, 'shape': mark['shape'], 'region': mark['points'],
                                      'label': mark['label'], 'text': text or '(OCR ile metin bulunamadı)'}, ensure_ascii=False))
         if answer.send_images:
-            shown = render_annotations(image, current) if current else image
-            data = encode_image(shown)
-            images.append('data:image/png;base64,' + base64.b64encode(data).decode('ascii'))
+            if answer.only_marked_regions and marks:
+                # A marked draft attachment shares only the marked region(s),
+                # not the rest of the screen. Cap image count per clarification.
+                shown = [region_crop(image, mark) for mark in current]
+            else:
+                shown = [render_annotations(image, current) if current else image]
+            for piece in shown[:max(0, 4 - len(images))]:
+                data = encode_image(piece)
+                images.append('data:image/png;base64,' + base64.b64encode(data).decode('ascii'))
     text = answer.text.strip()
     if notes:
         text += '\n\n[İşaretlenen bölgeler — görsele göre normalize konumlar; otomatik tıklama talimatı değildir]:\n' + '\n'.join(notes)

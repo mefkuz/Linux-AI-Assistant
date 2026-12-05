@@ -12,6 +12,9 @@ Varsayılan TR'dir; GUI açılışta ve dil değişiminde set_language() çağı
 _lang = "tr"
 
 TRANSLATIONS = {
+    "Bu soru için ekran görüntüsü alınsın mı?": "Capture a screenshot for this question?",
+    "Görsel önce önizlenir; paylaşmayı seçmeden modele gönderilmez.": "Preview the image first. It is not sent unless you choose to share it.",
+    "Yapay zekâya yazdır için Codex veya bir API modeli seç.": "Select Codex or an API model for AI drafting.",
     "Sürükleyerek işaretle. (Yalnızca görsel destekleyen modeller içindir.)": "Drag to mark. (For vision-capable models only.)",
     "En fazla dört görsel eklenebilir.": "You can attach up to four images.",
     "Ekran görüntüsü alınıyor...": "Capturing screenshot...",

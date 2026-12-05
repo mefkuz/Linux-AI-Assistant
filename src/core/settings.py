@@ -12,6 +12,7 @@ CONFIG_FILE = os.path.join(PROJECT_ROOT, "settings.json")
 DEFAULT_SETTINGS = {
     # Genel
     "hotkey": "<ctrl>+<alt>+a",
+    "dictation_hotkey": "",         # Optional; set from the GUI
     "language": "tr-TR",
     "app_language": "tr",
     "workspace_dir": "",           # Komutların çalıştırılacağı klasör (boş = home dizini)
@@ -65,11 +66,20 @@ DEFAULT_SETTINGS = {
     "auto_check_updates": True,       # Açılışta GitHub Releases denetimi
     "skipped_update_version": "",     # "Bu sürümü atla" denilen sürüm etiketi
 
+    # Markdown notları. İlk kayıt sırasında kullanıcı klasörü seçer.
+    "notes_dir": "",
+
     # Kişiselleştirme
     "auto_show_popup": False,
     "optimize_dictation": False,
     "auto_allow_clipboard": False,
     "sticky_window": True,
+
+    "dictation_system_prompt": (
+        "Dikten gelen isteğe göre kullanıcı için düzenlenebilir bir taslak yaz. "
+        "Araştırma istendiyse internet araması yap, doğruladığın kaynakları bağlantılarıyla "
+        "ayır ve kanıtı yorumdan ayırt et. Seçili metne bir kaynak olarak yaklaş."
+    ),
 
     # Sistem Promptu
     "system_prompt": (

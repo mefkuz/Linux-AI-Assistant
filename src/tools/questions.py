@@ -16,6 +16,7 @@ class VisualAnswer:
     attachments: list
     marks: list
     send_images: bool = False
+    only_marked_regions: bool = False
     _prepared: object = field(default=None, init=False, repr=False)
 
 
